@@ -1,0 +1,58 @@
+name: Release
+
+# release-please keeps a release PR up to date from the Conventional Commit titles merged into main.
+# Merging that PR creates the vX.Y.Z tag and the GitHub release; the package job then attaches the zip.
+# It runs as a GitHub App: a PR opened with the default GITHUB_TOKEN would not trigger the CI that main requires.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # first run, right after the App is set up
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    # Skipped until the App's client ID and private key are stored in the repository settings.
+    if: vars.RELEASE_APP_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+
+  package:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: macos-26
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - run: scripts/bundle.sh
+        env:
+          MINISPOT_VERSION: ${{ needs.release-please.outputs.version }}
+      - run: ditto -c -k --keepParent build/minispot.app "minispot-$VERSION.zip"
+      - run: gh release upload "$TAG" "minispot-$VERSION.zip"
+        env:
+          GH_TOKEN: ${{ github.token }}

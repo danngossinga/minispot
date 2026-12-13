@@ -1,0 +1,33 @@
+name: Signaler un problème
+description: Quelque chose ne marche pas comme prévu dans minispot.
+labels: [bug]
+body:
+  - type: textarea
+    id: arrive
+    attributes:
+      label: Ce qui s'est passé
+      description: Ce que tu faisais, et ce que minispot a fait.
+    validations:
+      required: true
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Ce que tu attendais
+    validations:
+      required: true
+  - type: input
+    id: minispot
+    attributes:
+      label: Version de minispot
+      description: Elle s'affiche dans le menu de l'icône de minispot, dans la barre des menus.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: Version de macOS
+      description: Menu Apple › À propos de ce Mac.
+      placeholder: macOS 26.1
+    validations:
+      required: true

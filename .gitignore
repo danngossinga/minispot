@@ -1,0 +1,11 @@
+.DS_Store
+.build/
+.swiftpm/
+build/
+*.mov
+
+# Notes de travail locales, hors du dépôt public
+docs/specs/
+docs/research/
+docs/plans/
+docs/audit-prototype.md

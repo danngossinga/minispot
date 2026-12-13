@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>fr_CA</string>
+    <key>CFBundleExecutable</key>
+    <string>minispot</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.danngossinga.minispot</string>
+    <key>CFBundleName</key>
+    <string>minispot</string>
+    <key>CFBundleDisplayName</key>
+    <string>minispot</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>minispot cherche les appareils Spotify sur ton réseau pour que ton téléphone voie « minispot ».</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_spotify-connect._tcp</string>
+    </array>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>io.github.danngossinga.minispot.callback</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>minispot</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>
