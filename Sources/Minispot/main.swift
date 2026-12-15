@@ -80,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case TrayCommand.updateSoloist.title: controller.updateSoloistFromMenu()
         case TrayCommand.settings.title: openSettings()
         case TrayCommand.showStates.title: showStates()
-        case TrayCommand.quit.title: quit()
+        case TrayCommand.quit.title: NSApp.terminate(nil)
         default: break
         }
     }
@@ -120,15 +120,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings?.makeKeyAndOrderFront(nil)
     }
 
-    private func quit() {
-        Task {
-            await controller.quit()
-            NSApp.terminate(nil)
-        }
-    }
-
+    /// Every quit comes here, the menu's included, and stops the Soloist minispot runs, even if its binary is gone.
+    /// The reply runs on the main queue, so terminate must never be called from a job already running there (a
+    /// main-actor task included): it would wait for a reply that cannot start.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard controller.engine.isInstalled else { return .terminateNow }
         Task {
             await controller.quit()
             NSApp.reply(toApplicationShouldTerminate: true)
