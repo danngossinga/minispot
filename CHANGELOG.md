@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/danngossinga/minispot/compare/v0.1.0...v0.1.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* give minispot its app icon ([#2](https://github.com/danngossinga/minispot/issues/2)) ([51410c3](https://github.com/danngossinga/minispot/commit/51410c37e5c24a314415be654e2f72c143b06d6a))
+
 ## 0.1.0 (2026-12-13)
 
 
