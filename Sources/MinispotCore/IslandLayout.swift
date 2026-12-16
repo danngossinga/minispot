@@ -82,14 +82,14 @@ public enum Passing: Sendable, Equatable {
 
 /// The passing message on the collapsed island. A state's word or a new track shows at once and replaces the one
 /// before; a notice (« Mise à jour dans 5 j ») waits for it to finish, so a change that follows the notice closely
-/// does not wipe it out.
+/// does not wipe it out. Notices due together show one after the other.
 public struct FlashMessage: Sendable, Equatable {
     public static let duration = 2.5
     public static let announcementDuration = 3.0
     /// Between two tracks, « Chargement… » only shows once the new track has been loading this long.
     public static let slowLoad = 2.0
     private var current: (passing: Passing, from: Double, until: Double)?
-    private var notice: (word: String, from: Double)?
+    private var notice: Notice?
     private var announcedAt: Double?
     private var loadingSince: Double?
     private var loadingWordFrom: Double?
@@ -104,7 +104,7 @@ public struct FlashMessage: Sendable, Equatable {
         // Between two tracks the announcement stands for « Chargement… » and « Lecture »; Soloist may send the new
         // track before or after it starts loading, so both orders end the same way.
         if betweenTracks(at: time) {
-            if new == .buffering { deferLoadingWord(to: time + Self.slowLoad); return }
+            if new == .buffering { deferLoadingWord(to: time + Self.slowLoad, at: time); return }
             if new == .playing || new == .episode, !loadedSlowly, case .track = current?.passing { return }
         }
         guard let word = new.flashWord else { return }
@@ -114,11 +114,16 @@ public struct FlashMessage: Sendable, Equatable {
     public mutating func announce(_ track: TrackAnnouncement, at time: Double) {
         announcedAt = time
         start(.track(track), at: time, for: Self.announcementDuration)
-        if let loadingSince { deferLoadingWord(to: loadingSince + Self.slowLoad) }
+        if let loadingSince { deferLoadingWord(to: loadingSince + Self.slowLoad, at: time) }
     }
 
     public mutating func show(_ word: String, at time: Double) {
-        notice = (word, max(time, current.map { $0.until } ?? time, loadingWordFrom.map { $0 + Self.duration } ?? time))
+        if let notice, time < notice.until {
+            self.notice?.words.append(word)
+            return
+        }
+        notice = Notice(words: [word], from: max(time, current.map { $0.until } ?? time,
+                                                 loadingWordFrom.map { $0 + Self.duration } ?? time))
     }
 
     public func passing(at time: Double) -> Passing? {
@@ -126,7 +131,9 @@ public struct FlashMessage: Sendable, Equatable {
             return .word(IslandMode.buffering.flashWord ?? "")
         }
         if let current, time < current.until { return current.passing }
-        if let notice, time >= notice.from, time < notice.from + Self.duration { return .word(notice.word) }
+        if let notice, time >= notice.from, time < notice.until {
+            return .word(notice.words[Int((time - notice.from) / Self.duration)])
+        }
         return nil
     }
 
@@ -144,11 +151,12 @@ public struct FlashMessage: Sendable, Equatable {
         announcedAt.map { time < $0 + Self.announcementDuration } ?? false
     }
 
-    /// « Chargement… » once the new track has loaded too long; a notice due meanwhile waits for it.
-    private mutating func deferLoadingWord(to from: Double) {
+    /// « Chargement… » once the new track has loaded too long; a notice due meanwhile waits for it. Notices
+    /// already shown in full by `time` are dropped, or they would hold a later one under the announcement.
+    private mutating func deferLoadingWord(to from: Double, at time: Double) {
         loadingWordFrom = from
-        if let notice, notice.from < from + Self.duration, notice.from + Self.duration > from {
-            self.notice = (notice.word, from + Self.duration)
+        if let notice, notice.from < from + Self.duration, notice.until > from {
+            self.notice = Notice(words: notice.unshown(at: time), from: from + Self.duration)
         }
     }
 
@@ -157,18 +165,30 @@ public struct FlashMessage: Sendable, Equatable {
         guard let from = loadingWordFrom else { return }
         loadingWordFrom = nil
         if let notice, notice.from == from + Self.duration, time < from {
-            self.notice = (notice.word, max(time, current.map { $0.until } ?? time))
+            self.notice?.from = max(time, current.map { $0.until } ?? time)
         }
     }
 
     private mutating func start(_ passing: Passing, at time: Double, for length: Double) {
         current = (passing, time, time + length)
-        if let notice, time < notice.from + Self.duration { self.notice = (notice.word, time + length) }
+        if let notice, time < notice.until { self.notice = Notice(words: notice.unshown(at: time), from: time + length) }
+    }
+
+    /// Notices shown back to back from `from`, each for the usual duration.
+    private struct Notice: Equatable {
+        var words: [String]
+        var from: Double
+        var until: Double { from + FlashMessage.duration * Double(words.count) }
+
+        /// The notices not yet shown in full by `time`: one cut short shows again from its start.
+        func unshown(at time: Double) -> [String] {
+            Array(words.dropFirst(time > from ? Int((time - from) / FlashMessage.duration) : 0))
+        }
     }
 
     public static func == (a: FlashMessage, b: FlashMessage) -> Bool {
         a.current?.passing == b.current?.passing && a.current?.from == b.current?.from && a.current?.until == b.current?.until
-            && a.notice?.word == b.notice?.word && a.notice?.from == b.notice?.from && a.announcedAt == b.announcedAt
+            && a.notice == b.notice && a.announcedAt == b.announcedAt
             && a.loadingSince == b.loadingSince && a.loadingWordFrom == b.loadingWordFrom
     }
 }

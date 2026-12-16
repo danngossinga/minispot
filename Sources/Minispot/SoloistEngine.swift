@@ -27,10 +27,11 @@ final class SoloistEngine: PlaybackEngine, @unchecked Sendable {
 
     var isInstalled: Bool { FileManager.default.isExecutableFile(atPath: Paths.soloistBinary.path) }
 
+    var isRunning: Bool { locked { process?.isRunning ?? false } }
+
     func start() async throws {
         guard isInstalled else { return }
-        let alreadyRunning = locked { process?.isRunning ?? false }
-        if !alreadyRunning { launchOrReport() }
+        if !isRunning { launchOrReport() }
     }
 
     func restart() async throws {

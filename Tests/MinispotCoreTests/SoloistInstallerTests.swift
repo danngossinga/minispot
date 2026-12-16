@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MinispotCore
 
-private struct FakeDownloader: SoloistDownloading {
+private struct FakeDownloader: FileDownloading {
     let archiveBytes = Data("archive".utf8)
     func download(from url: URL, progress: @escaping @Sendable (Int64, Int64) -> Void) async throws -> URL {
         progress(5_000_000, 10_940_133)

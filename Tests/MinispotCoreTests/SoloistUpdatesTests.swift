@@ -2,9 +2,11 @@ import Foundation
 import Testing
 @testable import MinispotCore
 
-/// A pretend download address and installer: counts what was installed and when.
+/// A pretend download address and installer: counts what was installed and when, on a clock the test moves.
 @MainActor
 final class FakeUpdates {
+    var now = 1000.0
+    var checks = 0
     var found = UpdateCheck.newer
     var installFails = false
     var installs: [String] = []
@@ -13,19 +15,24 @@ final class FakeUpdates {
     var heldCheck: CheckedContinuation<Void, Never>?
     var recovered = 0
     var onWait: () -> Void = {}
-    var duringInstall: () -> Void = {}
+    var duringDownload: () -> Void = {}
+    var holdsInstall = false
+    var heldInstall: CheckedContinuation<Void, Never>?
     /// Set, a wait holds until the test opens it, so the test decides what happens meanwhile.
     var holdsWait = false
     var heldWait: CheckedContinuation<Void, Never>?
 
     func updates(for island: IslandModel) -> SoloistUpdates {
-        SoloistUpdates(island: island, check: {
+        SoloistUpdates(island: island, clock: { self.now }, check: {
+                           self.checks += 1
                            if self.holdsCheck { await withCheckedContinuation { self.heldCheck = $0 } }
                            return self.found
                        },
-                       install: {
+                       install: { beforeStop in
                            self.attempts += 1
-                           self.duringInstall()
+                           self.duringDownload()
+                           try beforeStop()
+                           if self.holdsInstall { await withCheckedContinuation { self.heldInstall = $0 } }
                            if self.installFails { throw InstallError.notSignedBySpotify }
                            self.installs.append(island.state.player.status == .playing ? "pendant l'écoute" : "entre deux écoutes")
                        },
@@ -48,21 +55,9 @@ func newerVersionWaitsForTheListen() async {
     island.reportDaysLeft(5)
     let fake = FakeUpdates()
     fake.onWait = { island.receive(.playbackChanged(.paused)) }
-    await fake.updates(for: island).launched()
+    await fake.updates(for: island).checkIfDue()
     #expect(fake.installs == ["entre deux écoutes"])
     #expect(island.daysLeft == nil)
-}
-
-@MainActor
-@Test("Soloist à 5 jours et la vérification du lancement ne font qu'une seule tentative automatique par lancement")
-func oneAutomaticAttemptPerRun() async {
-    let island = playing()
-    island.receive(.playbackChanged(.paused))
-    let fake = FakeUpdates()
-    let updates = fake.updates(for: island)
-    await updates.launched()
-    await updates.daysLeftReported(5)
-    #expect(fake.installs == ["entre deux écoutes"])
 }
 
 @MainActor
@@ -96,228 +91,235 @@ func failedUpdateShowsThePill() async {
 }
 
 @MainActor
-@Test("mise à jour automatique décochée : rien ne se télécharge, mais « Mise à jour dans 5 j » et la pastille « 5 j » préviennent")
-func automaticOffOnlyWarns() async {
-    let clock = Clock()
-    let island = playing(clock)
+@Test("minispot vérifie Soloist au lancement puis 24 h plus tard, pas avant, et installe la version publiée entre-temps")
+func checksAgainAfterADay() async {
+    let island = playing()
     island.receive(.playbackChanged(.paused))
     let fake = FakeUpdates()
+    fake.found = .upToDate
     let updates = fake.updates(for: island)
-    updates.automatic = false
-    await updates.launched()
-    clock.now = 2000
-    await updates.daysLeftReported(5)
+    await updates.checkIfDue()
+    #expect(fake.checks == 1)
+    fake.found = .newer
+    fake.now += 23 * 3600
+    await updates.checkIfDue()
     #expect(fake.installs == [])
-    #expect(island.layout.shape == .flash("Mise à jour dans 5 j"))
-    #expect(island.expiryBadge == "5 j")
-    await updates.retry()
+    fake.now += 3600
+    await updates.checkIfDue()
     #expect(fake.installs == ["entre deux écoutes"])
+    fake.now += 3600
+    await updates.checkIfDue()
+    #expect(fake.checks == 2)
 }
 
 @MainActor
-@Test("mise à jour automatique décochée : Soloist expiré attend un clic sur « Mettre à jour »")
-func automaticOffExpiredAsksToUpdate() async {
-    let island = playing()
-    island.setSoloistHealth(.expired)
-    let fake = FakeUpdates()
-    let updates = fake.updates(for: island)
-    updates.automatic = false
-    await updates.expired()
-    #expect(fake.installs == [])
-    #expect(island.message == IslandMessage(glyph: "arrow.down.circle.fill", title: "Mise à jour requise",
-                                            text: "Soloist a dépassé ses 90 jours.", action: .update))
-    #expect(MessageAction.update.label == "Mettre à jour")
-}
-
-@MainActor
-@Test("décocher la mise à jour automatique pendant qu'elle attend la fin de l'écoute l'annule")
-func uncheckingCancelsAWaitingUpdate() async {
-    let island = playing()
-    let fake = FakeUpdates()
-    let updates = fake.updates(for: island)
-    fake.onWait = {
-        updates.automatic = false
+@Test("serveur injoignable ou installation ratée : minispot réessaie 1 h plus tard, jamais avant, même si Soloist annonce 5 jours entre-temps")
+func retriesAnHourLater() async {
+    for offline in [true, false] {
+        let island = playing()
         island.receive(.playbackChanged(.paused))
+        let fake = FakeUpdates()
+        fake.found = offline ? .unknown : .newer
+        fake.installFails = !offline
+        let updates = fake.updates(for: island)
+        await updates.checkIfDue()
+        fake.found = .newer
+        fake.installFails = false
+        fake.now += 59 * 60
+        await updates.checkIfDue()
+        await updates.daysLeftReported(5)
+        #expect(fake.installs == [], "\(offline ? "injoignable" : "installation ratée")")
+        fake.now += 60
+        await updates.checkIfDue()
+        #expect(fake.installs == ["entre deux écoutes"], "\(offline ? "injoignable" : "installation ratée")")
     }
-    await updates.launched()
-    #expect(fake.installs == [])
 }
 
 @MainActor
-@Test("« Mettre à jour Soloist » installe tout de suite, même pendant une écoute, puis Soloist est à jour")
-func menuUpdateInstallsAtOnce() async {
-    let island = playing()
-    let fake = FakeUpdates()
-    let updates = fake.updates(for: island)
-    await updates.updateFromMenu()
-    #expect(fake.installs == ["pendant l'écoute"])
-    #expect(updates.statusLine == "Soloist à jour")
-}
-
-@MainActor
-@Test("« Mettre à jour Soloist » sans version plus récente dit « Soloist est déjà à jour » et ne télécharge rien")
-func menuUpdateWhenUpToDate() async {
-    let island = playing()
-    let fake = FakeUpdates()
-    fake.found = .upToDate
-    await fake.updates(for: island).updateFromMenu()
-    #expect(fake.installs == [])
-    #expect(island.toast == "Soloist est déjà à jour")
-}
-
-@MainActor
-@Test("« Mettre à jour Soloist » qui échoue le dit, et la ligne d'état revient à ce qu'elle disait")
-func menuUpdateFails() async {
-    let island = playing()
-    island.reportDaysLeft(5)
-    let fake = FakeUpdates()
-    fake.installFails = true
-    let updates = fake.updates(for: island)
-    await updates.updateFromMenu()
-    #expect(island.toast == "La mise à jour de Soloist a échoué")
-    #expect(updates.statusLine == "Soloist expire dans 5 j")
-    #expect(fake.recovered == 1)
-}
-
-@MainActor
-@Test("pendant qu'une mise à jour automatique attend la fin de l'écoute, « Mettre à jour Soloist » reste actif, installe tout de suite, et rien ne s'installe une deuxième fois")
-func menuUpdateWhileAutomaticWaits() async {
-    let island = playing()
-    let fake = FakeUpdates()
-    fake.holdsWait = true
-    let updates = fake.updates(for: island)
-    let automatic = Task { await updates.launched() }
-    while fake.heldWait == nil { await Task.yield() }
-    #expect(updates.installing == false)
-    #expect(updates.statusLine == nil)
-    await updates.updateFromMenu()
-    island.receive(.playbackChanged(.paused))
-    fake.holdsWait = false
-    fake.heldWait?.resume()
-    await automatic.value
-    #expect(fake.installs == ["pendant l'écoute"])
-}
-
-@MainActor
-@Test("la ligne d'état dit « Soloist à jour », « Soloist expire dans 5 j », « Mise à jour de Soloist en cours… », « Soloist arrêté » ou « Soloist expiré », dans cet ordre de priorité")
-func statusLineTexts() async {
+@Test("Soloist qui annonce 5 jours fait vérifier tout de suite, 5 h après la dernière vérification ; sans version plus récente, rien ne se réinstalle et aucune pastille n'apparaît")
+func nearExpiryChecksAtOnceButNeverReinstalls() async {
     let island = playing()
     island.receive(.playbackChanged(.paused))
     let fake = FakeUpdates()
     fake.found = .upToDate
     let updates = fake.updates(for: island)
-    #expect(updates.statusLine == nil)
-    await updates.launched()
-    #expect(updates.statusLine == "Soloist à jour")
-    island.reportDaysLeft(5)
-    #expect(updates.statusLine == "Soloist expire dans 5 j")
-    island.setSoloistHealth(.stopped)
-    #expect(updates.statusLine == "Soloist arrêté")
-    island.setSoloistHealth(.expired)
-    #expect(updates.statusLine == "Soloist expiré")
-
-    let other = playing()
-    let busy = FakeUpdates()
-    let menu = busy.updates(for: other)
-    var lineDuringInstall: String?
-    busy.duringInstall = { lineDuringInstall = menu.statusLine }
-    await menu.updateFromMenu()
-    #expect(lineDuringInstall == "Mise à jour de Soloist en cours…")
-}
-
-@MainActor
-@Test("recocher la mise à jour automatique après un avertissement laisse sa chance à la tentative automatique suivante")
-func recheckingAutomaticKeepsItsAttempt() async {
-    let island = playing()
-    island.receive(.playbackChanged(.paused))
-    let fake = FakeUpdates()
-    let updates = fake.updates(for: island)
-    updates.automatic = false
+    await updates.checkIfDue()
+    fake.now += 5 * 3600
     await updates.daysLeftReported(5)
-    updates.automatic = true
+    #expect(fake.checks == 2)
+    #expect(fake.attempts == 0)
+    #expect(island.expiryBadge == nil)
+    fake.found = .newer
+    fake.now += 5 * 3600
     await updates.daysLeftReported(4)
     #expect(fake.installs == ["entre deux écoutes"])
 }
 
 @MainActor
-@Test("mise à jour automatique décochée, la vérification du lancement renseigne quand même « Soloist à jour », sans rien télécharger")
-func automaticOffStillChecks() async {
+@Test("à 5 jours, un serveur injoignable allume la pastille « 5 j » ; elle s'éteint quand une vérification ne trouve rien à installer. À 40 jours, aucune pastille")
+func unreachableNearExpiryShowsThePill() async {
+    let island = playing()
+    let fake = FakeUpdates()
+    fake.found = .unknown
+    let updates = fake.updates(for: island)
+    island.reportDaysLeft(40)
+    await updates.checkIfDue()
+    fake.now += 3600
+    fake.found = .upToDate
+    await updates.daysLeftReported(5)
+    #expect(island.expiryBadge == nil)
+    fake.now += 3600
+    fake.found = .unknown
+    await updates.daysLeftReported(5)
+    #expect(island.expiryBadge == "5 j")
+    fake.now += 3600
+    fake.found = .upToDate
+    await updates.checkIfDue()
+    #expect(island.expiryBadge == nil)
+}
+
+@MainActor
+@Test("Soloist encore expiré après son installation ne se réinstalle pas en boucle : minispot réessaie 1 h plus tard, sans attendre de version plus récente")
+func expiredRetriesHourlyWithoutLooping() async {
     let island = playing()
     let fake = FakeUpdates()
     fake.found = .upToDate
     let updates = fake.updates(for: island)
-    updates.automatic = false
-    await updates.launched()
-    #expect(updates.statusLine == "Soloist à jour")
-    #expect(fake.installs == [])
-}
-
-@MainActor
-@Test("recocher la mise à jour automatique quand Soloist a expiré l'installe tout de suite ; à 5 jours, entre deux écoutes")
-func recheckingAutomaticCatchesUp() async {
-    let island = playing()
+    await updates.checkIfDue()
+    fake.now += 10
     island.setSoloistHealth(.expired)
-    let fake = FakeUpdates()
-    let updates = fake.updates(for: island)
-    updates.automatic = false
     await updates.expired()
-    await updates.setAutomatic(true)
-    #expect(fake.installs == ["pendant l'écoute"])
-
-    let warned = playing()
-    warned.receive(.playbackChanged(.paused))
-    let other = FakeUpdates()
-    let later = other.updates(for: warned)
-    later.automatic = false
-    await later.daysLeftReported(5)
-    await later.setAutomatic(true)
-    #expect(other.installs == ["entre deux écoutes"])
-}
-
-@MainActor
-@Test("pendant que « Mettre à jour Soloist » interroge le serveur, la commande est déjà grisée et la ligne dit « Mise à jour de Soloist en cours… »")
-func menuUpdateBusyWhileChecking() async {
-    let island = playing()
-    let fake = FakeUpdates()
-    fake.holdsCheck = true
-    let updates = fake.updates(for: island)
-    let menu = Task { await updates.updateFromMenu() }
-    while fake.heldCheck == nil { await Task.yield() }
-    #expect(updates.busy)
-    #expect(updates.statusLine == "Mise à jour de Soloist en cours…")
-    fake.holdsCheck = false
-    fake.heldCheck?.resume()
-    await menu.value
-    #expect(updates.busy == false)
-}
-
-@MainActor
-@Test("mise à jour automatique décochée, un clic sur « Mettre à jour » qui échoue le dit")
-func manualRetryFailureIsSaid() async {
-    let island = playing()
-    island.setSoloistHealth(.expired)
-    let fake = FakeUpdates()
-    fake.installFails = true
-    let updates = fake.updates(for: island)
-    updates.automatic = false
-    await updates.retry()
-    #expect(island.toast == "La mise à jour de Soloist a échoué")
-}
-
-@MainActor
-@Test("une mise à jour demandée au menu qui échoue pendant qu'une mise à jour automatique attend ne provoque pas un deuxième téléchargement")
-func failedMenuUpdateEndsTheWaitingOne() async {
-    let island = playing()
-    let fake = FakeUpdates()
-    fake.holdsWait = true
-    fake.installFails = true
-    let updates = fake.updates(for: island)
-    let automatic = Task { await updates.launched() }
-    while fake.heldWait == nil { await Task.yield() }
-    await updates.updateFromMenu()
-    island.receive(.playbackChanged(.paused))
-    fake.holdsWait = false
-    fake.heldWait?.resume()
-    await automatic.value
     #expect(fake.attempts == 1)
+    fake.now += 5
+    await updates.expired()
+    fake.now += 58 * 60
+    await updates.checkIfDue()
+    #expect(fake.attempts == 1)
+    fake.now += 2 * 60
+    await updates.checkIfDue()
+    #expect(fake.attempts == 2)
+}
+
+@MainActor
+@Test("un clic sur la pastille « 5 j » réessaie tout de suite, même pendant une écoute ; elle revient si l'essai échoue, et disparaît s'il réussit")
+func pillRetriesAtOnce() async {
+    let island = playing()
+    island.receive(.playbackChanged(.paused))
+    let fake = FakeUpdates()
+    fake.installFails = true
+    let updates = fake.updates(for: island)
+    await updates.daysLeftReported(5)
+    island.receive(.playbackChanged(.playing))
+    await updates.retry()
+    #expect(fake.attempts == 2)
+    #expect(island.expiryBadge == "5 j")
+    fake.installFails = false
+    await updates.retry()
+    #expect(fake.installs == ["pendant l'écoute"])
+    #expect(island.expiryBadge == nil)
+}
+
+@MainActor
+@Test("avant de se fermer, minispot attend la fin d'une installation de Soloist en cours, et n'en commence plus d'autre")
+func closingWaitsForTheInstall() async {
+    let island = playing()
+    let fake = FakeUpdates()
+    fake.holdsInstall = true
+    let updates = fake.updates(for: island)
+    let install = Task { await updates.expired() }
+    while fake.heldInstall == nil { await Task.yield() }
+    var closed = false
+    let closing = Task { await updates.close(); closed = true }
+    for _ in 0..<20 { await Task.yield() }
+    #expect(closed == false)
+    fake.holdsInstall = false
+    fake.heldInstall?.resume()
+    await install.value
+    await closing.value
+    #expect(fake.installs == ["pendant l'écoute"])
+    await updates.retry()
+    #expect(fake.attempts == 1)
+}
+
+@MainActor
+@Test("minispot revérifie Soloist tout seul tant qu'il tourne")
+func keepsCheckingWhileRunning() async {
+    let island = playing()
+    let fake = FakeUpdates()
+    fake.found = .upToDate
+    let updates = fake.updates(for: island)
+    fake.onWait = {
+        fake.now += 12 * 3600
+        if fake.checks == 3 { withUnsafeCurrentTask { $0?.cancel() } }
+    }
+    await Task { await updates.run() }.value
+    #expect(fake.checks == 3)
+    #expect(fake.now == 1000 + 60 * 3600)
+}
+
+@MainActor
+@Test("une vérification qui échoue juste avant que Soloist annonce 5 jours allume quand même la pastille « 5 j »")
+func unreachableBeforeTheExpiryLineShowsThePill() async {
+    let island = playing()
+    let fake = FakeUpdates()
+    fake.found = .unknown
+    let updates = fake.updates(for: island)
+    await updates.checkIfDue()
+    await updates.daysLeftReported(5)
+    #expect(island.expiryBadge == "5 j")
+}
+
+@MainActor
+@Test("une écoute commencée pendant le téléchargement n'est pas coupée : la mise à jour attend 1 h et la fin de l'écoute, sans pastille ; un clic, lui, n'attend pas")
+func listenStartedDuringTheDownloadIsNotCut() async {
+    let island = playing()
+    island.receive(.playbackChanged(.paused))
+    island.reportDaysLeft(5)
+    let fake = FakeUpdates()
+    fake.duringDownload = { island.receive(.playbackChanged(.playing)) }
+    let updates = fake.updates(for: island)
+    await updates.checkIfDue()
+    #expect(fake.attempts == 1)
+    #expect(fake.installs == [])
+    #expect(fake.recovered == 0)
+    #expect(island.expiryBadge == nil)
+    fake.duringDownload = {}
+    fake.onWait = { island.receive(.playbackChanged(.paused)) }
+    fake.now += 3600
+    await updates.checkIfDue()
+    #expect(fake.installs == ["entre deux écoutes"])
+    island.receive(.playbackChanged(.playing))
+    await updates.retry()
+    #expect(fake.installs == ["entre deux écoutes", "pendant l'écoute"])
+}
+
+@MainActor
+@Test("un Soloist qui s'est arrêté en pleine écoute reçoit sa mise à jour tout de suite : plus rien ne joue")
+func stoppedSoloistDoesNotWait() async {
+    let island = playing()
+    let fake = FakeUpdates()
+    let updates = fake.updates(for: island)
+    var waits = 0
+    fake.onWait = {
+        waits += 1
+        island.setSoloistHealth(.stopped)
+        if waits == 5 { island.receive(.playbackChanged(.paused)) }
+    }
+    await updates.checkIfDue()
+    #expect(waits == 1)
+    #expect(fake.attempts == 1)
+}
+
+@MainActor
+@Test("une fois minispot en train de se fermer pour sa mise à jour, il n'interroge plus le serveur de Soloist")
+func closedNeverChecks() async {
+    let fake = FakeUpdates()
+    fake.found = .upToDate
+    let updates = fake.updates(for: playing())
+    await updates.close()
+    await updates.checkIfDue()
+    #expect(fake.checks == 0)
+    let open = fake.updates(for: playing())
+    await open.checkIfDue()
+    #expect(fake.checks == 1)
 }

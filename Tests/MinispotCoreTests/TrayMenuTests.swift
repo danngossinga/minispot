@@ -1,30 +1,33 @@
 import Testing
 @testable import MinispotCore
 
-@Test("le menu de l'icône montre l'état de Soloist, « Mettre à jour Soloist », les deux réglages, « Réglages… », la version et « Quitter minispot », dans cet ordre")
+@Test("le menu de l'icône montre la version, « Mettre à jour minispot », l'ouverture de session, « Réglages… » et « Quitter minispot », dans cet ordre, sans jamais nommer Soloist")
 func trayMenuInOrder() {
-    let items = TrayMenu.items(demo: false, status: "Soloist à jour", installing: false, openAtLogin: false,
-                               automaticUpdates: true, version: "0.1.0")
-    #expect(items.map(\.title) == ["Soloist à jour", "Mettre à jour Soloist", "—", "Ouvrir à l'ouverture de session",
-                                   "Mettre à jour Soloist automatiquement", "—", "Réglages…", "—", "minispot 0.1.0",
+    let items = TrayMenu.items(demo: false, openAtLogin: false, version: "0.1.0", newVersion: nil, updating: false)
+    #expect(items.map(\.title) == ["minispot 0.1.0", "Mettre à jour minispot", "—", "Ouvrir à l'ouverture de session", "Réglages…", "—",
                                    "Quitter minispot"])
-    #expect(items == [.info("Soloist à jour"), .command(.updateSoloist, enabled: true), .separator,
-                      .setting(.openAtLogin, on: false), .setting(.automaticUpdates, on: true), .separator,
-                      .command(.settings, enabled: true), .separator, .info("minispot 0.1.0"), .command(.quit, enabled: true)])
+    #expect(items == [.info("minispot 0.1.0"), .command(.updateMinispot(to: nil)), .separator,
+                      .setting(.openAtLogin, on: false), .command(.settings), .separator, .command(.quit)])
+    let opening = TrayMenu.items(demo: false, openAtLogin: true, version: "0.1.0", newVersion: nil, updating: false)
+    #expect(opening.contains(.setting(.openAtLogin, on: true)))
 }
 
-@Test("pendant une installation, « Mettre à jour Soloist » est grisé ; sans état sûr, la ligne d'état n'apparaît pas")
-func trayMenuWhileInstallingAndWithoutStatus() {
-    let busy = TrayMenu.items(demo: false, status: "Mise à jour de Soloist en cours…", installing: true, openAtLogin: true,
-                              automaticUpdates: false, version: "0.1.0")
-    #expect(Array(busy.prefix(5)) == [.info("Mise à jour de Soloist en cours…"), .command(.updateSoloist, enabled: false), .separator,
-                                      .setting(.openAtLogin, on: true), .setting(.automaticUpdates, on: false)])
-    let unknown = TrayMenu.items(demo: false, status: nil, installing: false, openAtLogin: false, automaticUpdates: true, version: "0.1.0")
-    #expect(unknown.first == .command(.updateSoloist, enabled: true))
+@Test("avec une version plus récente, la commande devient « Mettre à jour minispot vers 0.2.0 » ; pendant l'installation, « Mise à jour de minispot en cours… », grisée")
+func trayMenuOffersNewerMinispot() {
+    let offered = TrayMenu.items(demo: false, openAtLogin: false, version: "0.1.0", newVersion: "0.2.0", updating: false)
+    #expect(offered.map(\.title) == ["minispot 0.1.0", "Mettre à jour minispot vers 0.2.0", "—", "Ouvrir à l'ouverture de session",
+                                     "Réglages…", "—", "Quitter minispot"])
+    #expect(offered[1] == .command(.updateMinispot(to: "0.2.0")))
+    let updating = TrayMenu.items(demo: false, openAtLogin: false, version: "0.1.0", newVersion: "0.2.0", updating: true)
+    #expect(updating[1] == .info("Mise à jour de minispot en cours…"))
+    #expect(updating.count == 7)
 }
 
-@Test("en mode « états », le menu garde son étiquette, « Afficher les états… » et « Quitter minispot »")
+@Test("en mode « états », le menu garde son étiquette, « Afficher les états… » et « Quitter minispot » ; la scène « minispot 0.2.0 disponible » y ajoute « Mettre à jour minispot vers 0.2.0 »")
 func trayMenuInDemo() {
-    let items = TrayMenu.items(demo: true, status: "Soloist à jour", installing: false, openAtLogin: true, automaticUpdates: true, version: "0.1.0")
+    let items = TrayMenu.items(demo: true, openAtLogin: true, version: "0.1.0", newVersion: nil, updating: false)
     #expect(items.map(\.title) == ["Mode états : faux lecteur, sans son", "Afficher les états…", "—", "Quitter minispot"])
+    let offered = TrayMenu.items(demo: true, openAtLogin: false, version: "0.1.0", newVersion: "0.2.0", updating: false)
+    #expect(offered.map(\.title) == ["Mode états : faux lecteur, sans son", "Afficher les états…", "Mettre à jour minispot vers 0.2.0", "—",
+                                     "Quitter minispot"])
 }

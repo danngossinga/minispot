@@ -42,12 +42,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         picker = panel
     }
 
-    /// Rebuilt each time it opens, so the status line, the checkmarks and the greyed command are current.
+    /// Rebuilt each time it opens, so the version, the checkmark and the greyed command are current.
     func menuNeedsUpdate(_ menu: NSMenu) {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        let items = TrayMenu.items(demo: Demo.isOn, status: controller.updates.statusLine, installing: controller.updates.busy,
-                                   openAtLogin: SMAppService.mainApp.status == .enabled,
-                                   automaticUpdates: controller.automaticUpdates, version: version)
+        let items = TrayMenu.items(demo: Demo.isOn, openAtLogin: SMAppService.mainApp.status == .enabled, version: AppController.version,
+                                   newVersion: controller.minispot.available?.version.description, updating: controller.minispot.updating)
         menu.removeAllItems()
         for item in items { menu.addItem(menuItem(item)) }
     }
@@ -60,10 +58,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let line = NSMenuItem(title: text, action: nil, keyEquivalent: "")
             line.isEnabled = false
             return line
-        case .command(let command, let enabled):
+        case .command(let command):
             let line = NSMenuItem(title: command.title, action: #selector(run(_:)), keyEquivalent: command == .settings ? "," : command == .quit ? "q" : "")
-            line.representedObject = command.title
-            line.isEnabled = enabled
+            line.representedObject = command
             line.target = self
             return line
         case .setting(let setting, let on):
@@ -76,12 +73,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func run(_ sender: NSMenuItem) {
-        switch sender.representedObject as? String {
-        case TrayCommand.updateSoloist.title: controller.updateSoloistFromMenu()
-        case TrayCommand.settings.title: openSettings()
-        case TrayCommand.showStates.title: showStates()
-        case TrayCommand.quit.title: NSApp.terminate(nil)
-        default: break
+        switch sender.representedObject as? TrayCommand {
+        case .settings: openSettings()
+        case .showStates: showStates()
+        case .updateMinispot: Task { await controller.minispot.update() }
+        case .quit: NSApp.terminate(nil)
+        case nil: break
         }
     }
 
@@ -89,7 +86,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let on = sender.state != .on
         switch sender.representedObject as? String {
         case TraySetting.openAtLogin.title: setOpenAtLogin(on)
-        case TraySetting.automaticUpdates.title: controller.automaticUpdates = on
         default: break
         }
     }

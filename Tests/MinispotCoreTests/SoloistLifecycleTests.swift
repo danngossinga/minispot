@@ -94,3 +94,15 @@ func relaunchThatCannotStart() {
     #expect(supervisor.launchFailed() == .none)
     #expect(supervisor.health == .stopped)
 }
+
+@Test("le fichier que minispot a déjà installé n'est jamais « plus récent », même mis en ligne le lendemain de sa construction ; un autre, construit le même jour, l'est")
+func installedCopyIsNeverNewer() throws {
+    let build = try #require(SoloistBuild(versionOutput: "soloist 2.0.0.31 build 1797336107 (20261215) (g9ed23c064a) (macos/aarch64)"))
+    let installed = try #require(HTTPDate.parse("Wed, 16 Dec 2026 00:34:44 GMT"))
+    let laterThatDay = try #require(HTTPDate.parse("Wed, 16 Dec 2026 09:00:00 GMT"))
+    #expect(build.isOlder(thanServerCopyModifiedAt: installed, installedCopyModifiedAt: installed) == false)
+    #expect(build.isOlder(thanServerCopyModifiedAt: laterThatDay, installedCopyModifiedAt: installed))
+    let sameDay = try #require(HTTPDate.parse("Tue, 15 Dec 2026 20:00:00 GMT"))
+    let morning = try #require(HTTPDate.parse("Tue, 15 Dec 2026 12:30:00 GMT"))
+    #expect(build.isOlder(thanServerCopyModifiedAt: sameDay, installedCopyModifiedAt: morning))
+}

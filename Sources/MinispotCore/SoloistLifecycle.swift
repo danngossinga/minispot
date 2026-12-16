@@ -75,7 +75,10 @@ public struct SoloistBuild: Sendable, Equatable {
         self.day = String(day.dropFirst().dropLast())
     }
 
-    public func isOlder(thanServerCopyModifiedAt date: Date) -> Bool {
+    /// The date of the copy minispot installed settles it when known. The build's day is only a guess: a build uploaded
+    /// after midnight would look newer than itself for ever, and a second build on the same day would go unseen.
+    public func isOlder(thanServerCopyModifiedAt date: Date, installedCopyModifiedAt installed: Date? = nil) -> Bool {
+        if let installed { return date > installed }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "UTC")
@@ -103,9 +106,9 @@ public enum UpdatePolicy {
 public enum ExpiryBadge {
     static let warningDays = 7
 
-    /// With automatic updates on, the pill only shows once an update has failed; off, it is the way to update.
-    public static func text(daysLeft: Int?, updateFailed: Bool, automaticUpdates: Bool = true) -> String? {
-        guard updateFailed || !automaticUpdates, let daysLeft, daysLeft <= warningDays else { return nil }
+    /// The pill only shows once an update has failed: until then minispot takes care of it.
+    public static func text(daysLeft: Int?, updateFailed: Bool) -> String? {
+        guard updateFailed, let daysLeft, daysLeft <= warningDays else { return nil }
         return "\(daysLeft) j"
     }
 

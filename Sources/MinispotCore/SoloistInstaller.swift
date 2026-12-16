@@ -1,6 +1,6 @@
 import Foundation
 
-public protocol SoloistDownloading: Sendable {
+public protocol FileDownloading: Sendable {
     func download(from url: URL, progress: @escaping @Sendable (Int64, Int64) -> Void) async throws -> URL
 }
 
@@ -27,22 +27,22 @@ public struct SoloistInstaller: Sendable {
     public static let downloadURL = URL(string: "https://soloist-builds.spotifycdn.com/soloist_release_osx_arm64.tar.gz")!
     public static let spotifyTeamID = "2FNC3A47ZF"
 
-    let downloader: SoloistDownloading
+    let downloader: FileDownloading
     let extractor: ArchiveExtracting
     let signature: SignatureChecking
     public let installDirectory: URL
 
-    public init(downloader: SoloistDownloading, extractor: ArchiveExtracting, signature: SignatureChecking, installDirectory: URL) {
+    public init(downloader: FileDownloading, extractor: ArchiveExtracting, signature: SignatureChecking, installDirectory: URL) {
         self.downloader = downloader; self.extractor = extractor; self.signature = signature; self.installDirectory = installDirectory
     }
 
     public func install(progress: @escaping @Sendable (InstallStep) -> Void,
-                        beforeSwap: () async -> Void = {}) async throws -> URL {
+                        beforeSwap: () async throws -> Void = {}) async throws -> URL {
         let archive = try await downloader.download(from: Self.downloadURL) { received, total in
             progress(.downloading(received: received, total: total))
         }
         defer { try? FileManager.default.removeItem(at: archive) }
-        await beforeSwap()
+        try await beforeSwap()
         return try install(fromArchive: archive, progress: progress)
     }
 
