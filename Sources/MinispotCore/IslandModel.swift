@@ -12,7 +12,6 @@ public final class IslandModel {
     public var notchHeight = 30.0
     public var daysLeft: Int?
     public var updateFailed = false
-    public var automaticUpdates = true
     public var setupHeight = 250.0
     public var deviceName = DeviceName.text(macName: nil)
 
@@ -61,8 +60,8 @@ public final class IslandModel {
     }
 
     public var controls: PlayerControls { PlayerControls(player: state.player) }
-    public var message: IslandMessage? { IslandMessage(mode: state.mode, automaticUpdates: automaticUpdates, deviceName: deviceName) }
-    public var expiryBadge: String? { ExpiryBadge.text(daysLeft: daysLeft, updateFailed: updateFailed, automaticUpdates: automaticUpdates) }
+    public var message: IslandMessage? { IslandMessage(mode: state.mode, deviceName: deviceName) }
+    public var expiryBadge: String? { ExpiryBadge.text(daysLeft: daysLeft, updateFailed: updateFailed) }
     public var volumeGauge: Int? {
         _ = ticks
         guard let volumeShownUntil, clock() < volumeShownUntil else { return nil }
@@ -129,6 +128,14 @@ public final class IslandModel {
         guard days <= ExpiryBadge.warningDays, expiryFlashedFor != days else { return }
         expiryFlashedFor = days
         flash.show("Mise à jour dans \(days) j", at: clock())
+    }
+
+    /// A passing message can show now: the island is not in setup, open on a panel, or hovered.
+    public var showsNotices: Bool { state.mode != .configuration && panel == nil && !hovering }
+
+    /// A newer minispot is published: the collapsed island says so, like the expiry notice.
+    public func reportNewVersion(_ version: String) {
+        flash.show("minispot \(version) disponible", at: clock())
     }
 
     public func tap(_ control: ControlKind) async {

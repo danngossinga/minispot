@@ -15,6 +15,7 @@ final class AppController: NSObject {
     let engine: SoloistEngine
     let island: IslandModel
     private(set) var updates: SoloistUpdates!
+    private(set) var minispot: MinispotUpdates!
     private(set) var auth: SpotifyAuth?
     private(set) var webAPI: WebAPI?
 
@@ -46,6 +47,12 @@ final class AppController: NSObject {
     private let hotKeys = HotKeys()
     private let nowPlaying = NowPlaying()
 
+    /// The version `bundle.sh` wrote into the app, empty when it runs unbundled.
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+
+    /// When the server's copy that is installed was uploaded; none for an archive downloaded by hand.
+    private static let soloistCopyKey = "installedSoloistModified"
+
     /// The app's one controller, for the island colours that follow the cover.
     static weak var shared: AppController?
 
@@ -67,10 +74,15 @@ final class AppController: NSObject {
         super.init()
         Self.shared = self
         updates = SoloistUpdates(island: island, check: { [unowned self] in await self.checkServer() },
-                                 install: { [unowned self] in try await self.installNewest() },
-                                 recover: { [unowned self] in try? await self.engine.restart() },
+                                 install: { [unowned self] in try await self.installNewest(beforeStop: $0) },
+                                 recover: { [unowned self] in if !self.engine.isRunning { try? await self.engine.restart() } },
                                  wait: { try? await Task.sleep(for: .seconds(30)) })
-        updates.automatic = demo == nil ? defaults.object(forKey: "automaticUpdates") as? Bool ?? true : true
+        minispot = MinispotUpdates(current: AppVersion(Self.version), transport: URLSessionTransport(), island: island,
+                                   announced: defaults.string(forKey: "announcedMinispotVersion"),
+                                   remember: { [unowned self] in self.defaults.set($0, forKey: "announcedMinispotVersion") },
+                                   install: { try await MinispotInstaller(downloader: URLSessionDownloader(), app: Bundle.main.bundleURL).install($0) },
+                                   openPage: { NSWorkspace.shared.open($0) },
+                                   restart: { [unowned self] in await self.restartForUpdate() })
         island.notchHeight = IslandWindow.notchHeight()
         island.deviceName = SoloistEngine.deviceName
         webBox.controller = self
@@ -133,13 +145,28 @@ final class AppController: NSObject {
         guard demo == nil else { return }
         Task {
             if engine.isInstalled && defaults.bool(forKey: "keySaved") { try? await engine.start() }
-            await updates.launched()
+            await updates.run()
         }
+        Task { await minispot.run { try? await Task.sleep(for: .seconds($0)) } }
     }
 
     func quit() async {
         guard demo == nil else { return }
         await engine.stop()
+    }
+
+    /// The new minispot is in place: quits this one once Soloist is not being installed, and has macOS open the new one
+    /// when this process is gone, so two minispots never share a Soloist.
+    private func restartForUpdate() async {
+        await updates.close()
+        while installProgress != nil { try? await Task.sleep(for: .milliseconds(200)) }
+        let opener = Process()
+        opener.executableURL = URL(fileURLWithPath: "/bin/sh")
+        opener.arguments = ["-c", #"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; exec open "$2""#, "sh",
+                            String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
+        try? opener.run()
+        // From the run loop, not from this main-actor task, which would keep terminate waiting for ever.
+        RunLoop.main.perform { NSApp.terminate(nil) }
     }
 
     /// Asks the player for its queue; the pretend player sends its own.
@@ -153,12 +180,11 @@ final class AppController: NSObject {
         installError = nil
         installProgress = "Connexion au serveur de Spotify…"
         installFraction = 0
-        let installer = makeInstaller()
         Task {
             do {
-                _ = try await installer.install { step in
+                try await downloadAndInstall(progress: { step in
                     Task { @MainActor in self.installProgress = step.text; self.installFraction = step.fraction }
-                }
+                })
                 factsRevision += 1
                 installProgress = nil
             } catch let error as InstallError {
@@ -194,6 +220,7 @@ final class AppController: NSObject {
         let archive = Paths.downloads.appendingPathComponent(name)
         do {
             _ = try makeInstaller().install(fromArchive: archive)
+            defaults.removeObject(forKey: Self.soloistCopyKey)
             factsRevision += 1
         } catch let error as InstallError {
             installError = error.message
@@ -384,29 +411,26 @@ final class AppController: NSObject {
         Task { await updates.retry() }
     }
 
-    func updateSoloistFromMenu() {
-        guard demo == nil else { return }
-        Task { await updates.updateFromMenu() }
-    }
-
-    var automaticUpdates: Bool {
-        get { updates.automatic }
-        set {
-            defaults.set(newValue, forKey: "automaticUpdates")
-            updates.automatic = newValue
-            Task { await updates.setAutomatic(newValue) }
-        }
-    }
-
     private func checkServer() async -> UpdateCheck {
         guard engine.isInstalled, let build = SoloistEngine.installedBuild(),
               let modified = try? await downloader.lastModified(of: SoloistInstaller.downloadURL) else { return .unknown }
-        return build.isOlder(thanServerCopyModifiedAt: modified) ? .newer : .upToDate
+        let installed = defaults.object(forKey: Self.soloistCopyKey) as? Date
+        return build.isOlder(thanServerCopyModifiedAt: modified, installedCopyModifiedAt: installed) ? .newer : .upToDate
     }
 
-    private func installNewest() async throws {
-        _ = try await makeInstaller().install(progress: { _ in }, beforeSwap: { await self.engine.stop() })
+    private func installNewest(beforeStop: @MainActor () throws -> Void) async throws {
+        try await downloadAndInstall(progress: { _ in }, beforeSwap: {
+            try await beforeStop()
+            await self.engine.stop()
+        })
         try await engine.restart()
+    }
+
+    /// Notes which copy of the server's file is installed, so the next check compares that copy rather than a date.
+    private func downloadAndInstall(progress: @escaping @Sendable (InstallStep) -> Void, beforeSwap: () async throws -> Void = {}) async throws {
+        let modified = try? await downloader.lastModified(of: SoloistInstaller.downloadURL)
+        _ = try await makeInstaller().install(progress: progress, beforeSwap: beforeSwap)
+        defaults.set(modified, forKey: Self.soloistCopyKey)
     }
 
     private func makeInstaller() -> SoloistInstaller {
@@ -437,7 +461,7 @@ final class AppController: NSObject {
         switch action {
         case .resume: Task { await island.tap(.playPause) }
         case .restart: restartSoloist()
-        case .retryUpdate, .update: retryUpdate()
+        case .retryUpdate: retryUpdate()
         }
     }
 }

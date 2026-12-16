@@ -19,7 +19,7 @@ minispot joue la musique avec Soloist, le lecteur officiel de Spotify. C'est une
 3. Ouvre minispot. macOS le bloque : minispot n'est pas encore signé par un développeur reconnu par Apple. Clique sur « Terminé ».
 4. Ouvre Réglages Système › Confidentialité et sécurité. Descends jusqu'à la section Sécurité, puis clique sur « Ouvrir quand même » à côté du message sur minispot. Confirme avec ton mot de passe.
 
-macOS redemande cette permission à chaque nouvelle version de minispot.
+macOS redemande cette permission chaque fois que tu installes minispot à la main. Une mise à jour faite par minispot ne devrait pas la redemander.
 
 ## Configurer
 
@@ -33,7 +33,13 @@ Au premier lancement, minispot ouvre un assistant qui te guide, étape par étap
 6. **Afficher tes playlists** : ton navigateur s'ouvre pour que tu donnes ton accord.
 7. **Raccourcis clavier** (facultatif) : ⌃⌥Espace pour lecture ou pause, ⌃⌥→ et ⌃⌥← pour suivant et précédent.
 
-Ensuite, l'icône de minispot dans la barre des menus donne accès aux réglages : ouverture à l'ouverture de session, mise à jour automatique de Soloist, version de minispot.
+Ensuite, l'icône de minispot dans la barre des menus donne sa version, ses mises à jour, son ouverture à l'ouverture de session et ses réglages. Soloist, lui, se met à jour tout seul entre deux écoutes.
+
+## Nouvelles versions
+
+minispot vérifie sur GitHub, au lancement puis une fois par jour, si une nouvelle version est publiée. Quand il en trouve une, l'île l'annonce une fois, et le menu de l'icône propose « Mettre à jour minispot vers X.Y.Z ». Un clic la télécharge, vérifie le fichier, remplace l'app et rouvre minispot ; la musique s'arrête à ce moment-là. macOS peut alors demander ton mot de passe de session, pour que minispot retrouve ta connexion à Spotify : choisis « Toujours autoriser ». « Mettre à jour minispot » sert aussi à vérifier tout de suite.
+
+Si minispot ne peut pas se remplacer, par exemple parce que tu l'as ouvert depuis Téléchargements sans le déplacer, la commande ouvre la page de la version : remplace alors l'app comme à l'installation.
 
 ## Signaler un problème
 

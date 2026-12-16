@@ -54,7 +54,7 @@ struct KeychainTokenStore: TokenStore {
     }
 }
 
-final class URLSessionDownloader: NSObject, SoloistDownloading, URLSessionDownloadDelegate, @unchecked Sendable {
+final class URLSessionDownloader: NSObject, FileDownloading, URLSessionDownloadDelegate, @unchecked Sendable {
     private var progress: (@Sendable (Int64, Int64) -> Void)?
     private var continuation: CheckedContinuation<URL, Error>?
 

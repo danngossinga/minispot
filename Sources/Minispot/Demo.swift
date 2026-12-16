@@ -25,6 +25,7 @@ enum DemoScene: String, CaseIterable, Identifiable {
     case updateFailed = "Mise à jour ratée (3 jours)"
     case expired = "Soloist expiré"
     case stopped = "Soloist arrêté"
+    case newVersion = "minispot 0.2.0 disponible"
 
     var id: String { rawValue }
 }
@@ -325,7 +326,6 @@ struct DemoPicker: View {
     let engine: DemoEngine
     @State private var current: DemoScene = .playing
     @State private var free = false
-    @State private var automatic = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -348,9 +348,6 @@ struct DemoPicker: View {
             Divider().padding(.vertical, 4)
             Toggle("Compte gratuit (lecture refusée)", isOn: $free)
                 .onChange(of: free) { engine.freeAccount = free }
-            // Only the pretend run changes: the saved setting stays as the user left it.
-            Toggle("Mise à jour automatique de Soloist", isOn: $automatic)
-                .onChange(of: automatic) { controller.updates.automatic = automatic }
             Text("Faux lecteur : ni Soloist, ni ton compte Spotify, ni tes réglages ne sont touchés. Le minispot normal est fermé pendant ce temps.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
@@ -358,6 +355,9 @@ struct DemoPicker: View {
         .frame(width: 260)
         .onAppear { show(.playing) }
     }
+
+    private static let pretendRelease = MinispotRelease(version: AppVersion("0.2.0")!,
+                                                        page: URL(string: "https://github.com/danngossinga/minispot/releases")!, zip: nil)
 
     private func show(_ scene: DemoScene) {
         current = scene
@@ -368,5 +368,6 @@ struct DemoPicker: View {
         if scene == .expiring { island.reportDaysLeft(5) }
         island.updateFailed = scene == .updateFailed
         engine.show(scene)
+        controller.minispot.pretend(scene == .newVersion ? Self.pretendRelease : nil)
     }
 }
