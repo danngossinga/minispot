@@ -21,13 +21,13 @@ public struct IslandMessage: Sendable, Equatable {
         self.glyph = glyph; self.title = title; self.text = text; self.action = action
     }
 
-    public init?(mode: IslandMode, automaticUpdates: Bool = true) {
+    public init?(mode: IslandMode, automaticUpdates: Bool = true, deviceName: String = DeviceName.text(macName: nil)) {
         switch mode {
         case .idle:
             self.init(glyph: "music.note", title: "Rien en lecture", text: "Reprends ta dernière écoute.", action: .resume)
         case .notConnected:
             self.init(glyph: "dot.radiowaves.left.and.right", title: "Connecte minispot à Spotify",
-                      text: "Dans l’app Spotify, touche l’icône des appareils et choisis « minispot ».", action: nil)
+                      text: "Dans l’app Spotify, touche l’icône des appareils et choisis « \(deviceName) ».", action: nil)
         case .stopped:
             self.init(glyph: "exclamationmark.triangle.fill", title: "Le lecteur s’est arrêté",
                       text: "minispot l’a relancé une fois, sans succès.", action: .restart)

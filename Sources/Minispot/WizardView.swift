@@ -141,7 +141,7 @@ private struct StepDetail: View {
         case .network:
             "macOS va te demander si minispot peut trouver des appareils sur ton réseau. Réponds « Autoriser » : sans cet accès, ton téléphone ne voit pas minispot."
         case .connect:
-            "Ouvre Spotify sur ton téléphone ou ton ordinateur, sur le même Wi-Fi. Touche l’icône des appareils et choisis « minispot »."
+            WizardStepID.connectExplanation(deviceName: SoloistEngine.deviceName)
         case .web:
             "Pour lister tes playlists et les sorties des artistes, minispot lit ton compte avec l’API Web de Spotify. Ton navigateur s’ouvre pour que tu donnes ton accord."
         case .shortcuts:

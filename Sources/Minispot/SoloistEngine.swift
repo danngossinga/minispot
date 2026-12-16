@@ -1,9 +1,11 @@
 import Foundation
 import MinispotCore
+import SystemConfiguration
 
 /// Runs the Soloist daemon minispot installed, and speaks its local WebSocket API.
 final class SoloistEngine: PlaybackEngine, @unchecked Sendable {
-    static let deviceName = "minispot"
+    /// Read once: Soloist, the Web API and the instructions must all use the same name until minispot is relaunched.
+    static let deviceName = DeviceName.text(macName: SCDynamicStoreCopyComputerName(nil, nil) as String?)
 
     let events: AsyncStream<PlaybackEvent>
     var onHealth: @Sendable (SoloistHealth) -> Void = { _ in }

@@ -60,6 +60,11 @@ public enum WizardStepID: Sendable, Equatable, CaseIterable {
         }
     }
 
+    /// What to do in Spotify for the « connect » step, with the name Spotify shows for this Mac.
+    public static func connectExplanation(deviceName: String) -> String {
+        "Ouvre Spotify sur ton téléphone ou ton ordinateur, sur le même Wi-Fi. Touche l’icône des appareils et choisis « \(deviceName) »."
+    }
+
     var doneLabel: String {
         switch self {
         case .soloist: "Soloist 2.0 installé, signature de Spotify vérifiée"
