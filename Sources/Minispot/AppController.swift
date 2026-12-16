@@ -72,6 +72,7 @@ final class AppController: NSObject {
                                  wait: { try? await Task.sleep(for: .seconds(30)) })
         updates.automatic = demo == nil ? defaults.object(forKey: "automaticUpdates") as? Bool ?? true : true
         island.notchHeight = IslandWindow.notchHeight()
+        island.deviceName = SoloistEngine.deviceName
         webBox.controller = self
         if let demo {
             webAPI = WebAPI(tokens: DemoTokens(), transport: DemoTransport())

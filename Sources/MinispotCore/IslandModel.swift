@@ -14,6 +14,7 @@ public final class IslandModel {
     public var updateFailed = false
     public var automaticUpdates = true
     public var setupHeight = 250.0
+    public var deviceName = DeviceName.text(macName: nil)
 
     private let engine: PlaybackEngine
     @ObservationIgnored private let clock: () -> Double
@@ -60,7 +61,7 @@ public final class IslandModel {
     }
 
     public var controls: PlayerControls { PlayerControls(player: state.player) }
-    public var message: IslandMessage? { IslandMessage(mode: state.mode, automaticUpdates: automaticUpdates) }
+    public var message: IslandMessage? { IslandMessage(mode: state.mode, automaticUpdates: automaticUpdates, deviceName: deviceName) }
     public var expiryBadge: String? { ExpiryBadge.text(daysLeft: daysLeft, updateFailed: updateFailed, automaticUpdates: automaticUpdates) }
     public var volumeGauge: Int? {
         _ = ticks

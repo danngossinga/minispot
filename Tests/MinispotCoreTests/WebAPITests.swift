@@ -113,6 +113,31 @@ func playsPlaylistFromTrack() async throws {
     #expect(json == ["context_uri": "spotify:playlist:p1", "offset": ["uri": "spotify:track:9"] as [String: AnyHashable]])
 }
 
+@Test("avec deux Mac sur le même compte, la lecture part sur le minispot de ce Mac, jamais sur l'autre")
+func playsOnThisMacsMinispot() async throws {
+    let salon = DeviceName.text(macName: "Salon")
+    let transport = RoutedTransport()
+    transport.routes["GET https://api.spotify.com/v1/me/player/devices"] = (200, """
+    {"devices":[{"id":"bureau1","name":"minispot · Bureau"},{"id":"salon2","name":"minispot · Salon"}]}
+    """)
+    transport.routes["PUT https://api.spotify.com/v1/me/player/play?device_id=salon2"] = (204, "")
+    try await api(transport).play(contextURI: "spotify:playlist:p1", index: 3, deviceName: salon)
+    try await api(transport).play(contextURI: "spotify:playlist:p1", fromTrack: "spotify:track:9", deviceName: salon)
+    #expect(transport.sent.filter { $0.httpMethod == "PUT" }.map(\.url?.query) == ["device_id=salon2", "device_id=salon2"])
+}
+
+@Test("si Spotify ne voit pas encore ce Mac, rien ne joue sur l'autre et l'île le dit")
+func otherMacNeverPlaysInstead() async throws {
+    let transport = RoutedTransport()
+    transport.routes["GET https://api.spotify.com/v1/me/player/devices"] = (200, #"{"devices":[{"id":"bureau1","name":"minispot · Bureau"}]}"#)
+    transport.routes["PUT https://api.spotify.com/v1/me/player/play?device_id=bureau1"] = (204, "")
+    let error = await #expect(throws: WebAPIError.self) {
+        try await api(transport).play(contextURI: "spotify:playlist:p1", index: 3, deviceName: DeviceName.text(macName: "Salon"))
+    }
+    #expect(error?.message == "Spotify ne voit pas encore minispot ; réessaie dans quelques secondes")
+    #expect(transport.sent.map(\.httpMethod) == ["GET"])
+}
+
 @Test("un compte gratuit reçoit « Spotify Premium est requis pour écouter avec minispot »")
 func premiumRequired() async throws {
     let transport = RoutedTransport()

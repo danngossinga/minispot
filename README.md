@@ -29,7 +29,7 @@ Au premier lancement, minispot ouvre un assistant qui te guide, étape par étap
 2. **Créer ta clé Soloist** sur le site de Spotify. Elle reste sur ton Mac.
 3. **Créer ton app Spotify** dans le [Dashboard Spotify](https://developer.spotify.com/dashboard) : une app Personal, avec l'URI de retour `minispot://callback`. Tu colles son Client ID dans minispot.
 4. **Autoriser le réseau local**, pour que ton téléphone voie minispot.
-5. **Choisir « minispot »** dans la liste des appareils de Spotify, sur ton téléphone ou ton ordinateur.
+5. **Choisir minispot** dans la liste des appareils de Spotify, sur ton téléphone ou ton ordinateur. minispot y porte le nom de ton Mac, par exemple « minispot · MacBook Pro de Dan ». Un nom trop long est coupé au milieu.
 6. **Afficher tes playlists** : ton navigateur s'ouvre pour que tu donnes ton accord.
 7. **Raccourcis clavier** (facultatif) : ⌃⌥Espace pour lecture ou pause, ⌃⌥→ et ⌃⌥← pour suivant et précédent.
 
