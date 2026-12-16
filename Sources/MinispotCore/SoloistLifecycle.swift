@@ -116,3 +116,11 @@ public enum ExpiryBadge {
         "Soloist expire dans \(daysLeft) jour\(daysLeft > 1 ? "s" : "")"
     }
 }
+
+public enum StartingVolume {
+    /// Soloist does not start at all with a volume outside 0 to 100.
+    public static func percent(remembered: Int?) -> Int {
+        guard let remembered, (0...100).contains(remembered) else { return 80 }
+        return remembered
+    }
+}

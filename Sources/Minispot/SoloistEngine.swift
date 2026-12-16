@@ -10,6 +10,7 @@ final class SoloistEngine: PlaybackEngine, @unchecked Sendable {
     let events: AsyncStream<PlaybackEvent>
     var onHealth: @Sendable (SoloistHealth) -> Void = { _ in }
     var onDaysLeft: @Sendable (Int) -> Void = { _ in }
+    var startingVolume: @Sendable () -> Int = { StartingVolume.percent(remembered: nil) }
 
     private let continuation: AsyncStream<PlaybackEvent>.Continuation
     private let playAt: @Sendable (SpotifyURI, PlayOffset) async throws -> Void
@@ -149,7 +150,8 @@ final class SoloistEngine: PlaybackEngine, @unchecked Sendable {
 
         let daemon = Process()
         daemon.executableURL = Paths.soloistBinary
-        daemon.arguments = ["-n", Self.deviceName, "-D", Paths.soloistData.path, "-C", Paths.soloistCache.path, "--ws", "127.0.0.1:0"]
+        daemon.arguments = ["-n", Self.deviceName, "-D", Paths.soloistData.path, "-C", Paths.soloistCache.path, "--ws", "127.0.0.1:0",
+                            "--initial-volume", String(startingVolume())]
         let output = Pipe()
         daemon.standardOutput = output
         daemon.standardError = output

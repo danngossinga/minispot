@@ -139,6 +139,34 @@ func volumeAccumulates() async {
 }
 
 @MainActor
+@Test("le volume réglé au défilement est retenu pour le prochain démarrage de Soloist")
+func scrolledVolumeRemembered() async {
+    let island = model()
+    var remembered: [Int] = []
+    island.onVolume = { remembered.append($0) }
+    await island.scroll(deltaY: 5)
+    #expect(remembered == [50])
+}
+
+@MainActor
+@Test("le volume changé depuis Spotify est retenu quand la musique joue sur ce Mac, pas quand elle joue sur un autre appareil")
+func reportedVolumeRemembered() {
+    let island = model()
+    var remembered: [Int] = []
+    island.onVolume = { remembered.append($0) }
+    let state = { (volume: Int, active: Bool) in
+        SoloistWire.event(from: Data(#"{"type":"playback_state","status":"playing","is_active":\#(active),"volume":\#(volume)}"#.utf8))
+    }
+    island.receive(.volumeChanged(62))
+    island.receive(state(30, true))
+    #expect(remembered == [62, 30])
+    island.receive(state(90, false))
+    island.receive(.volumeChanged(95))
+    island.receive(.deviceChanged(isActive: true))
+    #expect(remembered == [62, 30])
+}
+
+@MainActor
 @Test("un compte gratuit voit « Spotify Premium est requis pour écouter avec minispot »")
 func premiumMessage() async {
     let engine = FakeEngine()

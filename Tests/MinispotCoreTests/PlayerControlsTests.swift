@@ -72,6 +72,15 @@ func remotePlayer() {
     #expect(PlayerControls(player: player()).listenHere == false)
 }
 
+@Test("le défilement cale le volume sur les nombres pairs, pour que 30 reste atteignable en partant d'un nombre impair", arguments: [
+    (75, -1.0, 74), (75, 1.0, 76), (75, -5.0, 66), (29, 1.0, 30), (80, -1.0, 78), (99, 3.0, 100), (1, -3.0, 0),
+])
+func scrollLandsOnEvenVolumes(from volume: Int, deltaY: Double, to expected: Int) {
+    var p = player()
+    p.volume = volume
+    #expect(VolumeGesture.scroll(deltaY: deltaY, player: p) == .setVolume(expected))
+}
+
 @Test("le défilement règle le volume, sauf sur un autre appareil")
 func scrollVolume() {
     var p = player()

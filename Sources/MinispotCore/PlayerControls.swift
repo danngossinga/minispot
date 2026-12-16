@@ -99,7 +99,9 @@ public enum VolumeGesture {
 
     public static func scroll(deltaY: Double, player: PlayerState) -> VolumeAction {
         guard player.isActive else { return .message("Le volume se règle sur l’autre appareil") }
-        let target = Double(player.volume) + deltaY * percentPerTick
+        // From an odd volume (set from a phone), the first tick lands on the next even one.
+        let start = (Double(player.volume) / percentPerTick).rounded(deltaY < 0 ? .up : .down)
+        let target = (start + deltaY) * percentPerTick
         return .setVolume(Int(min(100, max(0, target.rounded()))))
     }
 }

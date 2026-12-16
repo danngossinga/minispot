@@ -14,6 +14,8 @@ public final class IslandModel {
     public var updateFailed = false
     public var setupHeight = 250.0
     public var deviceName = DeviceName.text(macName: nil)
+    /// Told each volume set or reported for this Mac, so it can be given back to Soloist at its next start.
+    @ObservationIgnored public var onVolume: (Int) -> Void = { _ in }
 
     private let engine: PlaybackEngine
     @ObservationIgnored private let clock: () -> Double
@@ -86,6 +88,7 @@ public final class IslandModel {
     public func receive(_ event: PlaybackEvent) {
         if case .error = event { show(Self.commandRefused) }
         mutate { $0.player.apply(event) }
+        if state.player.isActive, let volume = event.volume { onVolume(volume) }
     }
 
     public func setSoloistHealth(_ health: SoloistHealth) {
@@ -181,6 +184,7 @@ public final class IslandModel {
         case .setVolume(let volume):
             mutate { $0.player.apply(.volumeChanged(volume)) }
             volumeShownUntil = clock() + Self.volumeGaugeDuration
+            onVolume(volume)
             await run { try await engine.setVolume(volume) }
         case .message(let text):
             // Only another device's playback explains the volume; a stopped or signed-out player just ignores it.
