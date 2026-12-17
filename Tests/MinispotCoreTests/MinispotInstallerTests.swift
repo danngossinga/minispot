@@ -112,6 +112,17 @@ func updatesItself() async throws {
 }
 
 @MainActor
+@Test("autant de mises à jour en même temps que le Mac a de cœurs finissent toutes, au lieu de se bloquer les unes les autres")
+func simultaneousUpdatesAllFinish() async throws {
+    let macs = try (0..<ProcessInfo.processInfo.activeProcessorCount).map { _ in try Mac() }
+    for mac in macs { try mac.publish() }
+    await withTaskGroup(of: Void.self) { group in
+        for mac in macs { group.addTask { await mac.updates.update() } }
+    }
+    #expect(macs.allSatisfy { $0.installedVersion == "0.2.0" })
+}
+
+@MainActor
 @Test("une mise à jour qui échoue laisse minispot 0.1.0 intact et ouvert, le dit, et la commande redevient active", arguments: [
     "hors ligne", "empreinte différente", "autre version dans le zip", "autre app dans le zip", "app modifiée après sa signature",
 ])
