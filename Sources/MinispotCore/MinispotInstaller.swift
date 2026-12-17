@@ -11,6 +11,7 @@ public enum MinispotInstallError: Error, Sendable, Equatable {
 /// Puts a published minispot in the place of the one that runs.
 public struct MinispotInstaller: Sendable {
     static let bundleID = "io.github.danngossinga.minispot"
+    private static let signatureQueue = DispatchQueue(label: "io.github.danngossinga.minispot.signature")
 
     let downloader: FileDownloading
     let app: URL
@@ -33,7 +34,7 @@ public struct MinispotInstaller: Sendable {
         try Self.unzip(archive, into: staging)
         let fresh = staging.appendingPathComponent("minispot.app")
         guard Self.holds(release.version, fresh) else { throw MinispotInstallError.wrongApp }
-        guard Self.hasIntactSignature(fresh) else { throw MinispotInstallError.brokenSignature }
+        guard await Self.hasIntactSignature(fresh) else { throw MinispotInstallError.brokenSignature }
         // None of the old app's metadata: its quarantine would have macOS block the new one.
         _ = try fileManager.replaceItemAt(app, withItemAt: fresh, options: .usingNewMetadataOnly)
     }
@@ -56,11 +57,19 @@ public struct MinispotInstaller: Sendable {
             && (info["CFBundleShortVersionString"] as? String).flatMap(AppVersion.init) == version
     }
 
-    private static func hasIntactSignature(_ app: URL) -> Bool {
-        var code: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else { return false }
-        let everything = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate)
-        return SecStaticCodeCheckValidity(code, everything, nil) == errSecSuccess
+    /// macOS needs a free thread to finish this check: on Swift's own threads, one check per core leaves none, and all
+    /// of them wait forever.
+    private static func hasIntactSignature(_ app: URL) async -> Bool {
+        await withCheckedContinuation { continuation in
+            signatureQueue.async {
+                var code: SecStaticCode?
+                guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else {
+                    return continuation.resume(returning: false)
+                }
+                let everything = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate)
+                continuation.resume(returning: SecStaticCodeCheckValidity(code, everything, nil) == errSecSuccess)
+            }
+        }
     }
 
     private static func unzip(_ archive: URL, into directory: URL) throws {
