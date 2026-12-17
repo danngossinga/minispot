@@ -95,6 +95,9 @@ final class AppController: NSObject {
             return
         }
         configureWeb()
+        island.onVolume = { [defaults] in defaults.set($0, forKey: "volume") }
+        engine.startingVolume = { StartingVolume.percent(remembered: UserDefaults.standard.object(forKey: "volume") as? Int) }
+        island.receive(.volumeChanged(engine.startingVolume()))
         engine.onHealth = { [weak self] health in
             Task { @MainActor in
                 guard let self else { return }

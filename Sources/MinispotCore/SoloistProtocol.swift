@@ -66,6 +66,14 @@ public enum PlaybackEvent: Sendable, Equatable {
     case commandResult(String)
     case error(String)
     case ignored
+
+    public var volume: Int? {
+        switch self {
+        case .volumeChanged(let level): level
+        case .playbackState(let snapshot): snapshot.volume
+        default: nil
+        }
+    }
 }
 
 public enum SoloistWire {

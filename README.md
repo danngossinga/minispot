@@ -4,6 +4,8 @@
 
 Un mini lecteur Spotify pour Mac, qui vit dans l'encoche. Il affiche le titre en cours dans une petite île noire en haut de l'écran. Passe la souris dessus pour voir les contrôles, clique pour ouvrir tes playlists, ta file d'attente et les sorties de l'artiste.
 
+Pour régler le volume, place la souris sur l'île et fais défiler, à deux doigts ou avec la molette. C'est le volume de Spotify, distinct de celui du Mac. minispot commence à 80 %, puis retient ton dernier réglage.
+
 minispot joue la musique avec Soloist, le lecteur officiel de Spotify. C'est une app native, écrite en Swift.
 
 ## Ce qu'il te faut

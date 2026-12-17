@@ -12,6 +12,19 @@ func restartOnceThenStop() {
     #expect(AppState(setupDone: true, soloist: supervisor.health, player: PlayerState()).mode == .stopped)
 }
 
+@Test("Soloist démarre à 80 % la première fois, puis au dernier volume retenu, même à zéro")
+func startingVolume() {
+    #expect(StartingVolume.percent(remembered: nil) == 80)
+    #expect(StartingVolume.percent(remembered: 30) == 30)
+    #expect(StartingVolume.percent(remembered: 0) == 0)
+}
+
+@Test("un volume retenu hors de 0 à 100, que Soloist refuserait, redevient 80 %", arguments: [-1, 101, 150])
+func unusableVolume(remembered: Int) {
+    #expect(StartingVolume.percent(remembered: 100) == 100)
+    #expect(StartingVolume.percent(remembered: remembered) == 80)
+}
+
 @Test("« Relancer » redonne une chance, et un lecteur redevenu sain retrouve sa relance automatique")
 func manualRestartAndRecovery() {
     var supervisor = SoloistSupervisor()
