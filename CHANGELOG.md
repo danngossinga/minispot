@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/danngossinga/minispot/compare/v0.2.0...v0.3.0) (2026-12-17)
+
+
+### Features
+
+* remember the Spotify volume and start at 80 % ([#9](https://github.com/danngossinga/minispot/issues/9)) ([6604cac](https://github.com/danngossinga/minispot/commit/6604cac1763723e61e2a54dd8c8c1b4eb81bd2a1))
+* update minispot from its menu and Soloist by itself ([#7](https://github.com/danngossinga/minispot/issues/7)) ([7ccc49a](https://github.com/danngossinga/minispot/commit/7ccc49a2b1687b504dc628278e00f7b0417b64a1))
+
+
+### Bug Fixes
+
+* keep simultaneous signature checks from freezing minispot ([#10](https://github.com/danngossinga/minispot/issues/10)) ([ba91656](https://github.com/danngossinga/minispot/commit/ba916562f520760612235a55f931a04a35f88ef8))
+
 ## [0.2.0](https://github.com/danngossinga/minispot/compare/v0.1.1...v0.2.0) (2026-12-16)
 
 
